@@ -1,0 +1,160 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                   String              @id @default(cuid())
+  email                String              @unique
+  password             String
+  name                 String?
+  campusEmailVerified  Boolean             @default(false)
+  isAdmin              Boolean             @default(false)
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  
+  interests            UserInterest[]
+  ownedItems           Item[]              @relation("OwnedItems")
+  borrowRequests       BorrowRequest[]     @relation("Borrower")
+  lentItems            BorrowRequest[]     @relation("Owner")
+  createdRooms         ProjectRoom[]       @relation("RoomCreator")
+  roomMemberships      ProjectRoomMember[]
+  messages             Message[]
+  reportsCreated       Report[]            @relation("Reporter")
+  reportsAgainst       Report[]            @relation("Reported")
+}
+
+model UserInterest {
+  id        String   @id @default(cuid())
+  userId    String
+  interest  String
+  createdAt DateTime @default(now())
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, interest])
+  @@index([userId])
+}
+
+model Item {
+  id              String           @id @default(cuid())
+  title           String
+  description     String
+  category        String           // BOOKS, NOTES, LAB_EQUIPMENT, TOOLS, OTHER
+  imageUrl        String?
+  available       Boolean          @default(true)
+  ownerId         String
+  averageRating   Float?
+  totalReviews    Int              @default(0)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  
+  owner           User             @relation("OwnedItems", fields: [ownerId], references: [id], onDelete: Cascade)
+  borrowRequests  BorrowRequest[]
+  reports         Report[]
+  
+  @@index([ownerId])
+  @@index([category])
+  @@index([available])
+}
+
+model BorrowRequest {
+  id          String        @id @default(cuid())
+  itemId      String
+  borrowerId  String
+  ownerId     String
+  status      String        @default("PENDING") // PENDING, APPROVED, RETURNED, CANCELLED
+  dueDate     DateTime
+  returnedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  item        Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  borrower    User          @relation("Borrower", fields: [borrowerId], references: [id], onDelete: Cascade)
+  owner       User          @relation("Owner", fields: [ownerId], references: [id], onDelete: Cascade)
+  review      Review?
+  
+  @@index([borrowerId])
+  @@index([ownerId])
+  @@index([itemId])
+  @@index([status])
+}
+
+model Review {
+  id               String        @id @default(cuid())
+  borrowRequestId  String        @unique
+  rating           Int
+  comment          String?
+  createdAt        DateTime      @default(now())
+  
+  borrowRequest    BorrowRequest @relation(fields: [borrowRequestId], references: [id], onDelete: Cascade)
+}
+
+model ProjectRoom {
+  id          String              @id @default(cuid())
+  name        String
+  createdById String
+  status      String              @default("ACTIVE") // ACTIVE, EXPIRED
+  expiresAt   DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  
+  createdBy   User                @relation("RoomCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  members     ProjectRoomMember[]
+  messages    Message[]
+  
+  @@index([status])
+  @@index([createdById])
+}
+
+model ProjectRoomMember {
+  id        String      @id @default(cuid())
+  roomId    String
+  userId    String
+  role      String      @default("MEMBER") // OWNER, MEMBER
+  joinedAt  DateTime    @default(now())
+  
+  room      ProjectRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([roomId, userId])
+  @@index([userId])
+  @@index([roomId])
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  roomId    String
+  userId    String
+  content   String
+  fileUrl   String?
+  createdAt DateTime    @default(now())
+  
+  room      ProjectRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([roomId])
+  @@index([userId])
+}
+
+model Report {
+  id            String       @id @default(cuid())
+  reportedById  String
+  itemId        String?
+  reportedUserId String?
+  reason        String
+  status        String       @default("PENDING") // PENDING, REVIEWED, DISMISSED, ACTIONED
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  
+  reportedBy    User         @relation("Reporter", fields: [reportedById], references: [id], onDelete: Cascade)
+  item          Item?        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  reportedUser  User?        @relation("Reported", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  
+  @@index([reportedById])
+  @@index([status])
+}
